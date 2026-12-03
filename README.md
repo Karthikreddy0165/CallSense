@@ -163,6 +163,20 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+### 3. Docker Compose (Single-Command Stack)
+
+Make sure `backend/.env` exists (copied from `backend/.env.example`), then run:
+
+```bash
+docker compose up --build -d
+```
+
+For a remote server/VM, pass your server's public backend URL and CORS origin:
+
+```bash
+NEXT_PUBLIC_API_URL=http://YOUR_SERVER_IP:8000 CORS_ORIGINS=http://YOUR_SERVER_IP:3000 docker compose up --build -d
+```
+
 *Note: If `SARVAM_API_KEY` is omitted, all local acoustic analysis, noise reduction, annotations, A/B comparisons, and CSV exports continue to work normally; `/api/audio/transcribe` and `/api/audio/generate` return HTTP `503` with a clear configuration message rather than faking responses.*
 
 ---
