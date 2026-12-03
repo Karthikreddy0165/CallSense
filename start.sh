@@ -3,14 +3,20 @@ set -eu
 
 LISTEN_PORT="${PORT:-8080}"
 
+EXTRA_LISTEN=""
+if [ "${LISTEN_PORT}" != "3000" ]; then
+    EXTRA_LISTEN="listen 3000;"
+fi
+
 cat <<EOF > /etc/nginx/conf.d/callsense.conf
 server {
     listen ${LISTEN_PORT};
+    ${EXTRA_LISTEN}
     server_name _;
     client_max_body_size 100M;
 
     location /api/ {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
@@ -20,13 +26,13 @@ server {
     }
 
     location = /health {
-        proxy_pass http://127.0.0.1:8000/health;
+        proxy_pass http://127.0.0.1:8001/health;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
     }
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -38,13 +44,13 @@ server {
 }
 EOF
 
-# Start FastAPI backend in background
+# Start FastAPI backend on internal port 8001
 cd /app/backend
-uvicorn main:app --host 127.0.0.1 --port 8000 &
+PORT=8001 uvicorn main:app --host 127.0.0.1 --port 8001 &
 
-# Start Next.js frontend in background
+# Start Next.js frontend on internal port 3001
 cd /app/frontend
-npx next start -H 127.0.0.1 -p 3000 &
+PORT=3001 npx next start -H 127.0.0.1 -p 3001 &
 
-# Run Nginx in foreground on $PORT
+# Run Nginx in foreground on Railway's $PORT (and 3000 if different)
 exec nginx -g "daemon off;"
