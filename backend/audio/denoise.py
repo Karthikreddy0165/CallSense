@@ -1,4 +1,4 @@
-"""Neural speech noise suppression using RNNoise (with smooth spectral fallback)."""
+"""Speech-preserving background noise reduction using smoothed 2D spectral gating."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import io
 from pathlib import Path
 from typing import Any, Dict
 
+import noisereduce as nr
 import numpy as np
 import soundfile as sf
-from pyrnnoise import RNNoise
 
 from audio.analyzer import analyze_audio_file, load_audio_file
 from storage.repository import insert_audio_record, save_audio_bytes
@@ -17,50 +17,38 @@ from storage.repository import insert_audio_record, save_audio_bytes
 def denoise_audio_file(
     file_path: Path,
     original_filename: str,
+    prop_decrease: float = 0.58,
 ) -> Dict[str, Any]:
-    """Suppress background noise while preserving speech clarity via RNNoise."""
+    """Reduce background noise gently with 2D time-frequency smoothing to preserve speech."""
     mono, sr, _channels = load_audio_file(file_path)
-    if len(mono) < 480:
-        raise ValueError("Audio is too short for neural noise suppression.")
+    if len(mono) < 512:
+        raise ValueError("Audio is too short for noise reduction.")
 
-    cleaned_float: np.ndarray
-    method = "rnnoise"
+    # Smoothed non-stationary noise reduction preserves quiet syllables and prevents chirping
+    cleaned = nr.reduce_noise(
+        y=mono,
+        sr=sr,
+        stationary=False,
+        prop_decrease=max(0.2, min(0.8, float(prop_decrease))),
+        time_constant_s=1.5,
+        n_fft=1024,
+        freq_mask_smooth_hz=600,
+        time_mask_smooth_ms=60,
+    ).astype(np.float32)
 
-    try:
-        # Process in 5-second chunks so large files stream with minimal memory
-        pcm16 = np.clip(mono * 32767.0, -32768, 32767).astype(np.int16)
-        denoiser = RNNoise(sample_rate=sr)
-        chunk_size = max(sr * 5, 4800)
-        out_parts = []
-        total = len(pcm16)
-        for start in range(0, total, chunk_size):
-            end = min(total, start + chunk_size)
-            is_last = end >= total
-            for _prob, frame in denoiser.denoise_chunk(pcm16[start:end], partial=is_last):
-                out_parts.append(frame.reshape(-1))
-        if not out_parts:
-            raise RuntimeError("RNNoise produced zero frames.")
-        cleaned_i16 = np.concatenate(out_parts)
-        cleaned_float = (cleaned_i16.astype(np.float32) / 32768.0)[: len(mono)]
-    except Exception:
-        # Fallback to smooth 2D-masked non-stationary noisereduce if needed
-        import noisereduce as nr
+    # Match active speech loudness gently without introducing clipping
+    orig_rms = float(np.sqrt(np.mean(np.square(mono))))
+    clean_rms = float(np.sqrt(np.mean(np.square(cleaned))))
+    if clean_rms > 1e-6 and orig_rms > clean_rms:
+        gain = min(1.35, orig_rms / clean_rms)
+        cleaned = cleaned * gain
 
-        method = "noisereduce"
-        cleaned_float = nr.reduce_noise(
-            y=mono,
-            sr=sr,
-            stationary=False,
-            prop_decrease=0.85,
-        ).astype(np.float32)
-
-    # Gentle headroom check to avoid clipping
-    peak = float(np.max(np.abs(cleaned_float))) if len(cleaned_float) else 0.0
-    if peak > 0.98:
-        cleaned_float = cleaned_float * (0.95 / peak)
+    peak = float(np.max(np.abs(cleaned))) if len(cleaned) else 0.0
+    if peak > 0.97:
+        cleaned = cleaned * (0.95 / peak)
 
     buf = io.BytesIO()
-    sf.write(buf, cleaned_float, sr, format="WAV", subtype="PCM_16")
+    sf.write(buf, cleaned, sr, format="WAV", subtype="PCM_16")
     raw_bytes = buf.getvalue()
 
     stem = Path(original_filename).stem
@@ -81,6 +69,6 @@ def denoise_audio_file(
         "original_filename": record["original_filename"],
         "audio_url": f"/api/audio/{record['id']}/file",
         "created_at": record["created_at"],
-        "denoise_method": method,
+        "denoise_method": "noisereduce_smoothed",
         **analysis,
     }
