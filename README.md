@@ -35,7 +35,7 @@
 - **Multi-Format Audio Decoding**: Supports WAV, FLAC, OGG (`soundfile`), and MP3, Opus, M4A, AAC, WebM (`av` / PyAV) without requiring a system FFmpeg binary.
 - **Interactive Visualizations**: Click-to-seek amplitude **waveform** (highlighting silence regions in slate and clipping bursts in red) and **Mel spectrogram** (`48` Mel bands).
 - **Plain-English Signal Verdict & Objective Metrics**: Computes duration, sample rate, channels, file size, RMS energy (linear + dBFS), peak amplitude, crest factor, zero-crossing rate, clipping %, silence %, and defensible noise-floor SNR.
-- **Background Noise Reduction**: Includes 1-click STFT spectral-gating denoising (`POST /api/audio/{audio_id}/denoise`) to reduce stationary background noise and generate a cleaned `_denoised.wav` sample.
+- **Background Noise Reduction**: Includes 1-click neural speech denoising powered by **RNNoise** (`pyrnnoise`, with `noisereduce` fallback) via `POST /api/audio/{audio_id}/denoise` to suppress background noise while preserving voice clarity and generate a cleaned `_denoised.wav` sample.
 - **ASR Accuracy & Human Listening Tests**: Computes Word Error Rate (**WER**) and Character Error Rate (**CER**) against a reference transcript, and collects human **1–5** ratings (*Naturalness, Intelligibility, Pronunciation, Overall Quality*) strictly separated from objective signal measurements.
 
 ### 3. Timestamped Speech Error Annotation (`/annotations`)
@@ -75,7 +75,7 @@ callSense/
 │   ├── audio/
 │   │   ├── analyzer.py         # Multi-format decoder & full analysis pipeline
 │   │   ├── metrics.py          # RMS, clipping, silence, SNR, waveform, spectrogram
-│   │   └── denoise.py          # STFT spectral-gating noise reduction
+│   │   └── denoise.py          # RNNoise neural speech noise suppression
 │   ├── speech/
 │   │   ├── asr.py              # Sarvam Saaras (REST <=30s, Batch job >30s)
 │   │   └── tts.py              # Sarvam Bulbul WAV synthesis
@@ -223,6 +223,6 @@ Stored locally in SQLite (`backend/data/callsense.db`) with audio blobs in `back
 
 ## Known Limitations
 
-- **Noise Reduction Scope**: `POST /api/audio/{audio_id}/denoise` uses stationary STFT spectral gating (`SciPy`); it attenuates steady background hiss/hum rather than non-stationary babble or overlapping voices.
+- **Noise Reduction Scope**: `POST /api/audio/{audio_id}/denoise` uses RNNoise (`pyrnnoise`), a real-time neural GRU speech denoiser (with `noisereduce` fallback); while effective for environmental/mic noise, severe reverberation or overlapping speakers cannot be fully separated.
 - **Batch Latency on Long Audio**: Audio files longer than 30 seconds automatically route through Sarvam's async Batch API (`speech_to_text_job`), which adds ~6–15 seconds of upload/polling latency.
 - **Single-Node Local Storage**: Designed as a single-user local QA & prototyping platform without user authentication or cloud blob storage.
