@@ -14,7 +14,10 @@ import type {
 } from "@/types/callsense";
 
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_SAME_ORIGIN === "true"
+    ? ""
+    : process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
+      "http://localhost:8000";
 
 export function resolveAudioUrl(pathOrUrl: string): string {
   if (!pathOrUrl) return "";

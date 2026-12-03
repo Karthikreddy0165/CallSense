@@ -163,7 +163,16 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-### 3. Docker Compose (Single-Command Stack)
+### 3. Single-Service Railway / Docker Deployment (Root `Dockerfile`)
+
+The repository root includes [Dockerfile](Dockerfile), [railway.toml](railway.toml), and [start.sh](start.sh), which bundle the Next.js frontend, FastAPI backend, and an Nginx reverse proxy on `$PORT` inside a single container (no Root Directory override or CORS setup required).
+
+On **Railway**:
+1. Connect `Karthikreddy0165/CallSense` (leave Root Directory as `/`).
+2. Add environment variables (`SARVAM_API_KEY`, `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `LOAN_LEDGER_MONGODB_URI`).
+3. Optional: mount a persistent volume at `/app/backend/data`.
+
+### 4. Docker Compose (Two-Container Stack)
 
 Make sure `backend/.env` exists (copied from `backend/.env.example`), then run:
 
